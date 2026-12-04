@@ -113,14 +113,14 @@
     if (Auth.sesi && h === '/masuk') { location.hash = '#/'; return; }
     $('#bilah').hidden = !Auth.sesi;
     $('#email-dosen').textContent = Auth.sesi?.email || '';
-    const [a, b, c] = h.split('/').filter(Boolean);
+    const [a, b, c, d] = h.split('/').filter(Boolean);
     try {
       if (h === '/masuk') return halMasuk();
       if (!a) return await halDaftar();
       if (a === 'buat') return halBuat();
       if (a === 'impor') return halImpor();
       if (a === 'ubah' && b) return await halUbah(b);
-      if (a === 'ujian' && b) return await halDetail(b, c || 'ringkasan');
+      if (a === 'ujian' && b) return await halDetail(b, c || 'ringkasan', d);
       return await halDaftar();
     } catch (e) {
       if (!/Sesi berakhir/.test(e.message)) galatHalaman(e);
@@ -295,7 +295,7 @@
   // =========================================================
   // DETAIL UJIAN
   // =========================================================
-  async function halDetail(id, tab) {
+  async function halDetail(id, tab, sub) {
     memuat();
     const [[u], soal, rekap] = await Promise.all([
       ambil(`ujian?id=eq.${id}&select=*`),
@@ -305,7 +305,7 @@
     if (!u) return halaman(el('h1', { text: 'Ujian tidak ditemukan' }), el('p', { class: 'redup', text: 'Ujian ini mungkin sudah dihapus.' }), el('a', { href: '#/', class: 'tombol garis' }, 'Ke daftar ujian'));
     const adaUraian = soal.some((s) => s.tipe === 'uraian');
     const diagnostik = u.model_penilaian === 'dina' || u.model_penilaian === 'npc';
-    const tabs = [['ringkasan', 'Ringkasan'], ['nilai', `Nilai (${rekap.length})`], adaUraian && ['uraian', 'Penilaian uraian'], ['analisis', 'Analisis butir'], diagnostik && ['diagnostik', 'Diagnostik']].filter(Boolean);
+    const tabs = [['ringkasan', 'Ringkasan'], ['nilai', `Nilai (${rekap.length})`], adaUraian && ['uraian', 'Penilaian uraian'], ['analisis', 'Analisis butir'], ['profil', 'Profil kemampuan'], diagnostik && ['diagnostik', 'Diagnostik']].filter(Boolean);
     if (!tabs.some(([k]) => k === tab)) tab = 'ringkasan';
 
     const statusAksi = u.status === 'aktif'
@@ -359,8 +359,8 @@
 
     const badan = el('div', { class: 'badan-tab' });
     halaman(kepala, badan);
-    const konteks = { id, u, soal, rekap, badan };
-    await ({ ringkasan: tabRingkasan, nilai: tabNilai, uraian: tabUraian, analisis: tabAnalisis, diagnostik: tabDiagnostik }[tab])(konteks);
+    const konteks = { id, u, soal, rekap, badan, sub };
+    await ({ ringkasan: tabRingkasan, nilai: tabNilai, uraian: tabUraian, analisis: tabAnalisis, profil: tabProfil, diagnostik: tabDiagnostik }[tab])(konteks);
   }
 
   // ---------- Ringkasan ----------
@@ -410,14 +410,16 @@
   const stat = (n, label) => el('div', { class: 'stat' }, el('strong', { text: n }), el('span', { class: 'redup', text: label }));
 
   // ---------- Nilai ----------
-  function tabNilai({ u, rekap, badan }) {
+  function tabNilai({ id, u, rekap, badan }) {
     if (!rekap.length) return tambahKe(badan, kosong(u.status === 'aktif' ? 'Belum ada mahasiswa yang masuk. Bagikan kode ujian dari tab Ringkasan.' : 'Belum ada mahasiswa. Buka ujian terlebih dahulu agar mahasiswa bisa masuk.'));
     const selesai = rekap.filter((r) => r.status === 'selesai' && r.nilai != null).map((r) => Number(r.nilai));
     const rata = selesai.length ? selesai.reduce((a, b) => a + b, 0) / selesai.length : null;
     const alasan = { manual: 'Dikumpulkan', waktu_habis: 'Waktu habis', pelanggaran: 'Otomatis (pindah tab)', ditutup_dosen: 'Ditutup dosen' };
     const baris = rekap.map((r) => el('tr', null,
       el('td', { 'data-label': 'NIM' }, r.nim),
-      el('td', { 'data-label': 'Nama' }, r.nama),
+      el('td', { 'data-label': 'Nama' }, r.status === 'selesai'
+        ? el('a', { href: `#/ujian/${id}/profil/${r.sesi_id}`, title: 'Lihat jawaban per soal dan profil per materi' }, r.nama)
+        : r.nama),
       el('td', { 'data-label': 'Kelas' }, r.kelas || '–'),
       el('td', { 'data-label': 'Paket' }, r.paket),
       el('td', { 'data-label': 'Status' }, r.status === 'selesai' ? chip(alasan[r.alasan_selesai] || 'Selesai', r.alasan_selesai === 'pelanggaran' ? 'bahaya' : 'selesai') : chip('Mengerjakan', 'jalan')),
@@ -436,8 +438,148 @@
           ...rekap.map((r) => [r.nim, r.nama, r.kelas, r.paket, r.status === 'selesai' ? (alasan[r.alasan_selesai] || 'Selesai') : 'Mengerjakan', r.nilai == null ? '' : String(r.nilai).replace('.', ','), r.jumlah_benar, r.jumlah_pindah_tab, tanggal(r.mulai), tanggal(r.selesai)])
         ]), 'text/csv;charset=utf-8'))),
       tabel(['NIM', 'Nama', 'Kelas', 'Paket', 'Status', { teks: 'Nilai', kelas: 'angka' }, { teks: 'Benar', kelas: 'angka' }, { teks: 'Pindah tab', kelas: 'angka' }, 'Selesai'], baris),
-      rekap.some((r) => r.menunggu_penilaian) ? el('p', { class: 'redup kecil', text: '* Nilai belum final karena masih ada jawaban uraian yang belum dinilai.' }) : null);
+      rekap.some((r) => r.menunggu_penilaian) ? el('p', { class: 'redup kecil', text: '* Nilai belum final karena masih ada jawaban uraian yang belum dinilai.' }) : null,
+      rekap.some((r) => r.status === 'selesai') ? el('p', { class: 'redup kecil', text: 'Klik nama mahasiswa untuk melihat jawabannya per soal dan profil kemampuannya per materi.' }) : null);
   }
+
+  // ---------- Profil kemampuan (per materi & indikator) ----------
+  const kelasPersen = (p) => (p == null ? '' : p >= 75 ? 'kuat' : p >= 50 ? 'sedang' : 'lemah');
+  const sel = (p) => el('td', { class: `angka sel-persen ${kelasPersen(p)}` }, p == null ? '–' : `${angka(p, 0)}%`);
+  const batang = (label, p, sub) => el('div', { class: 'batang-baris' },
+    el('span', null, label, sub ? el('div', { class: 'redup kecil', text: sub }) : null),
+    el('span', { class: `batang ${kelasPersen(p)}`, role: 'img', 'aria-label': `${angka(p, 0)} persen benar` }, el('i', { style: `width:${p ?? 0}%` })),
+    el('span', { class: 'n', text: `${angka(p, 0)}%` }));
+  const persenDari = (b, n) => (n ? (100 * b) / n : null);
+
+  // urutan materi mengikuti nomor soal terkecil (urutan kisi-kisi)
+  function daftarMateri(baris) {
+    const m = new Map();
+    baris.forEach((r) => { const u0 = m.get(r.materi); if (u0 == null || r.urut < u0) m.set(r.materi, r.urut); });
+    return [...m.entries()].sort((a, b) => a[1] - b[1]).map(([k]) => k);
+  }
+  function rataMateri(profil, materi) {
+    return materi.map((m) => {
+      const r = profil.filter((x) => x.materi === m);
+      return persenDari(r.reduce((t, x) => t + Number(x.benar), 0), r.reduce((t, x) => t + Number(x.jumlah_soal), 0));
+    });
+  }
+
+  async function tabProfil(k) {
+    if (k.sub) return detailMahasiswa(k);
+    const { id, u, rekap, badan } = k;
+    const [profil, indikator] = await Promise.all([
+      ambil(`v_profil_materi?ujian_id=eq.${id}&select=*`),
+      ambil(`v_rekap_indikator?ujian_id=eq.${id}&select=*&order=nomor`)
+    ]);
+    if (!profil.length) return tambahKe(badan, kosong('Profil kemampuan muncul setelah ada mahasiswa yang selesai mengerjakan.'));
+    const materi = daftarMateri(profil);
+    const tanpaLabel = materi.length === 1 && materi[0] === '(tanpa label)';
+    const rata = rataMateri(profil, materi);
+    const nilai = new Map(rekap.map((r) => [r.sesi_id, r.nilai]));
+    const mhs = [...new Map(profil.map((r) => [r.sesi_id, r])).values()].sort((a, b) => urutKode(a.nim, b.nim));
+    const per = (sid, m) => profil.find((x) => x.sesi_id === sid && x.materi === m);
+    const terlemah = (sid) => {
+      const v = materi.map((m) => [m, Number(per(sid, m)?.persen)]).filter(([, p]) => !Number.isNaN(p));
+      const min = Math.min(...v.map(([, p]) => p));
+      if (min >= 75) return '–';
+      const lemah = v.filter(([, p]) => p === min).map(([m]) => m);
+      return lemah.length > 2 ? `${lemah.slice(0, 2).join(', ')}, +${lemah.length - 2} lainnya` : lemah.join(', ');
+    };
+    const lemahKelas = [...indikator].filter((r) => r.n > 0).sort((a, b) => a.persen - b.persen).slice(0, 5);
+
+    tambahKe(badan,
+      tanpaLabel ? el('p', { class: 'info waspada', text: 'Soal ujian ini belum diberi label materi dan indikator, jadi profil hanya bisa dihitung per nomor soal. Tambahkan label lewat Ubah soal (bagian Kisi-kisi) sebelum ujian dimulai, atau jalankan skrip label di Supabase untuk ujian yang sudah berjalan.' }) : null,
+      el('p', { class: 'redup kecil', text: `Berdasarkan ${mhs.length} mahasiswa yang sudah selesai. Persentase = jawaban benar dibagi jumlah soal. Hijau 75% ke atas, kuning 50–74%, merah di bawah 50%. Nomor soal mengikuti naskah (sebelum diacak); paket setara digabung karena nomor yang sama mengukur indikator yang sama.` }),
+      tanpaLabel ? null : el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Penguasaan kelas per materi' }),
+        materi.map((m, i) => batang(m, rata[i]))),
+      lemahKelas.length && !tanpaLabel ? el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Lima indikator terlemah di kelas' }),
+        el('p', { class: 'redup kecil', text: 'Kandidat materi yang perlu diulang atau diperdalam di pertemuan berikutnya.' }),
+        lemahKelas.map((r) => batang(`${r.nomor}. ${r.indikator || 'Soal ' + r.nomor}`, Number(r.persen), [r.materi, r.level_kognitif].filter(Boolean).join(' · ')))) : null,
+      el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Profil tiap mahasiswa' }),
+        tanpaLabel ? null : tabel(['NIM', 'Nama', 'Paket', { teks: 'Nilai', kelas: 'angka' }, 'Perlu diperkuat', ...materi.map((m) => ({ teks: m, kelas: 'angka' }))],
+          [...mhs.map((r) => el('tr', null,
+            el('td', { 'data-label': 'NIM' }, r.nim),
+            el('td', { 'data-label': 'Nama' }, el('a', { href: `#/ujian/${id}/profil/${r.sesi_id}` }, r.nama)),
+            el('td', { 'data-label': 'Paket' }, r.paket),
+            el('td', { 'data-label': 'Nilai', class: 'angka' }, el('strong', null, angka(nilai.get(r.sesi_id)))),
+            el('td', { 'data-label': 'Perlu diperkuat', class: 'kecil perlu' }, terlemah(r.sesi_id)),
+            materi.map((m) => { const x = per(r.sesi_id, m); const c = sel(x ? Number(x.persen) : null); c.dataset.label = m; if (x) c.title = `${x.benar} dari ${x.jumlah_soal} soal benar`; return c; }))),
+          el('tr', { class: 'baris-rata' }, el('td', { colspan: 5 }, el('strong', null, 'Rata-rata kelas')), rata.map((p) => sel(p)))], 'tabel-profil-materi'),
+        el('div', { class: 'aksi-baris' },
+          tombol('Unduh CSV profil', () => unduh(`profil-materi-${u.kode_ujian}.csv`, csv([
+            ['NIM', 'Nama', 'Kelas', 'Paket', 'Nilai', ...materi.map((m) => `${m} (%)`), 'Perlu diperkuat'],
+            ...mhs.map((r) => [r.nim, r.nama, r.kelas, r.paket, nilai.get(r.sesi_id) == null ? '' : String(nilai.get(r.sesi_id)).replace('.', ','),
+              ...materi.map((m) => { const x = per(r.sesi_id, m); return x ? String(x.persen).replace('.', ',') : ''; }), terlemah(r.sesi_id)])
+          ]), 'text/csv;charset=utf-8')))),
+      el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Rekap kelas per nomor dan indikator' }),
+        tabel(['No', 'Materi', 'Indikator', 'Level', { teks: 'N', kelas: 'angka' }, { teks: 'Benar', kelas: 'angka' }],
+          indikator.map((r) => el('tr', null,
+            el('td', { 'data-label': 'No' }, el('strong', null, r.nomor)),
+            el('td', { 'data-label': 'Materi' }, r.materi || '–'),
+            el('td', { 'data-label': 'Indikator' }, r.indikator || '–'),
+            el('td', { 'data-label': 'Level' }, r.level_kognitif || '–'),
+            el('td', { 'data-label': 'N', class: 'angka' }, r.n),
+            (() => { const c = sel(Number(r.persen)); c.dataset.label = 'Benar'; return c; })()))),
+        el('div', { class: 'aksi-baris' },
+          tombol('Unduh CSV indikator', () => unduh(`rekap-indikator-${u.kode_ujian}.csv`, csv([
+            ['No', 'Materi', 'Indikator', 'Level', 'Jumlah mahasiswa', 'Jumlah benar', 'Persen benar'],
+            ...indikator.map((r) => [r.nomor, r.materi, r.indikator, r.level_kognitif, r.n, r.benar, String(r.persen).replace('.', ',')])
+          ]), 'text/csv;charset=utf-8')))));
+  }
+
+  async function detailMahasiswa({ id, u, rekap, badan, sub }) {
+    const [rinci, profilKelas] = await Promise.all([
+      ambil(`v_jawaban_detail?ujian_id=eq.${id}&sesi_id=eq.${sub}&select=*&order=nomor`),
+      ambil(`v_profil_materi?ujian_id=eq.${id}&select=sesi_id,materi,urut,benar,jumlah_soal,persen`)
+    ]);
+    const r0 = rekap.find((r) => r.sesi_id === sub);
+    const kembali = el('a', { href: `#/ujian/${id}/profil`, class: 'tautan-kembali' }, 'Kembali ke profil kelas');
+    if (!rinci.length) return tambahKe(badan, kembali, kosong('Data jawaban mahasiswa ini belum tersedia. Detail hanya muncul untuk mahasiswa yang sudah selesai.'));
+    const milik = profilKelas.filter((x) => x.sesi_id === sub);
+    const materi = daftarMateri(profilKelas);
+    const rataKls = rataMateri(profilKelas, materi);
+    const benar = rinci.filter((x) => x.benar).length;
+    let hanyaSalah = false;
+    const wadah = el('div');
+    const isiTabel = () => {
+      const data = hanyaSalah ? rinci.filter((x) => !x.benar) : rinci;
+      wadah.replaceChildren(tabel(['No', 'Materi dan indikator', 'Jawaban', 'Kunci', 'Hasil', 'Soal'],
+        data.map((x) => el('tr', { class: x.benar ? '' : 'baris-salah' },
+          el('td', { 'data-label': 'No' }, el('strong', null, x.nomor)),
+          el('td', { 'data-label': 'Materi' }, x.indikator || '–', el('div', { class: 'redup kecil', text: [x.materi, x.level_kognitif].filter(Boolean).join(' · ') })),
+          el('td', { 'data-label': 'Jawaban', class: 'tengah' }, x.huruf_jawab || el('span', { class: 'redup' }, 'kosong'), x.ragu ? el('div', { class: 'redup kecil', text: 'ragu-ragu' }) : null),
+          el('td', { 'data-label': 'Kunci', class: 'tengah' }, x.huruf_kunci || '–'),
+          el('td', { 'data-label': 'Hasil' }, x.benar ? chip('Benar', 'selesai') : chip(x.huruf_jawab ? 'Salah' : 'Kosong', 'bahaya')),
+          el('td', { 'data-label': 'Soal', class: 'kecil', title: x.pertanyaan || '' }, ringkas(x.pertanyaan, 110)))), 'tabel-rinci'));
+    };
+    isiTabel();
+    tambahKe(badan,
+      kembali,
+      el('h2', { class: 'judul-mhs', text: `${r0?.nama || rinci[0].nama} (${rinci[0].nim})` }),
+      el('div', { class: 'statistik' },
+        stat(angka(r0?.nilai), 'nilai'), stat(`${benar}/${rinci.length}`, 'jawaban benar'),
+        stat(`Paket ${rinci[0].paket}`, rinci[0].kelas ? `kelas ${rinci[0].kelas}` : 'paket soal'),
+        stat(r0?.jumlah_pindah_tab ?? '–', 'pindah tab')),
+      materi.length > 1 || materi[0] !== '(tanpa label)' ? el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Penguasaan per materi' }),
+        el('p', { class: 'redup kecil', text: 'Angka di bawah nama materi adalah rata-rata kelas sebagai pembanding.' }),
+        materi.map((m, i) => { const x = milik.find((y) => y.materi === m); return x ? batang(m, Number(x.persen), `${x.benar} dari ${x.jumlah_soal} benar · rata-rata kelas ${angka(rataKls[i], 0)}%`) : null; })) : null,
+      el('section', { class: 'kartu-polos' },
+        el('h2', { text: 'Jawaban per soal' }),
+        el('p', { class: 'redup kecil', text: 'Nomor soal, huruf jawaban, dan kunci mengikuti naskah (sebelum diacak), jadi bisa langsung dicocokkan dengan naskah soal. Di layar mahasiswa, urutan soal dan pilihan diacak.' }),
+        el('div', { class: 'aksi-baris' },
+          el('label', { class: 'saklar' }, el('input', { type: 'checkbox', onchange: (e) => { hanyaSalah = e.target.checked; isiTabel(); } }), el('span', null, 'Tampilkan yang salah saja')),
+          tombol('Unduh CSV', () => unduh(`jawaban-${rinci[0].nim}-${u.kode_ujian}.csv`, csv([
+            ['No', 'Materi', 'Indikator', 'Level', 'Jawaban', 'Kunci', 'Hasil', 'Ragu-ragu'],
+            ...rinci.map((x) => [x.nomor, x.materi, x.indikator, x.level_kognitif, x.huruf_jawab || '', x.huruf_kunci || '', x.benar ? 'Benar' : (x.huruf_jawab ? 'Salah' : 'Kosong'), x.ragu ? 'Ya' : ''])
+          ]), 'text/csv;charset=utf-8'))),
+        wadah));
+  }
+  const ringkas = (t, n) => { const s0 = String(t || '').replace(/\s+/g, ' ').trim(); return s0.length > n ? s0.slice(0, n - 1) + '…' : s0; };
 
   // ---------- Penilaian uraian ----------
   async function tabUraian({ id, badan }) {

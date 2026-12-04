@@ -264,3 +264,19 @@ details.kartu-polos[open] summary { margin-bottom: 12px; }
   .tabel-ujian td[data-label="Dibuat"], .tabel-ujian td[data-label="Metode"] { display: none; }
   .tabel-ujian td.angka { text-align: left; }
 }
+
+/* ---------- Profil kemampuan per materi & indikator ---------- */
+.sel-persen { font-variant-numeric: tabular-nums; font-weight: 600; }
+.sel-persen.kuat   { background: #E3F1EA; color: var(--hijau); }
+.sel-persen.sedang { background: var(--ragu-muda); color: #7a5208; }
+.sel-persen.lemah  { background: var(--ljk-muda); color: var(--ljk); }
+.batang.kuat i   { background: var(--hijau); }
+.batang.sedang i { background: #C98A12; }
+.batang.lemah i  { background: var(--ljk); }
+.baris-rata td { border-top: 2px solid var(--garis); }
+.baris-salah td:first-child { box-shadow: inset 3px 0 0 var(--ljk); }
+.judul-mhs { font-size: 20px; margin: 6px 0 4px; }
+.tabel-rinci td.kecil { max-width: 360px; }
+.tabel-profil-materi th { white-space: normal; font-size: 12px; line-height: 1.3; vertical-align: bottom; min-width: 86px; max-width: 110px; }
+.tabel-profil-materi td.perlu { min-width: 200px; max-width: 240px; }
+.tabel-profil-materi td:nth-child(2) { white-space: nowrap; }

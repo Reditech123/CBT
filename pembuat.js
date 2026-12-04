@@ -61,6 +61,7 @@
       _id: idAcak(), tipe,
       stimulus: lama?.stimulus || '', bobot: lama?.bobot ?? 1, opsi_tetap: lama?.opsi_tetap || false,
       pertanyaan: lama?.pertanyaan || '', pembahasan: lama?.pembahasan || '',
+      materi: lama?.materi || '', indikator: lama?.indikator || '', level: lama?.level || '',
       atribut: lama?.atribut ? [...lama.atribut] : [], paket: lama?.paket ? [...lama.paket] : [...paket]
     };
     const opsiLama = lama && Array.isArray(lama.opsi) ? [...lama.opsi] : ['', '', '', ''];
@@ -98,6 +99,7 @@
       const s = soalBaru(tipe, paket);
       s.pertanyaan = x.pertanyaan || '';
       s.pembahasan = x.pembahasan || '';
+      s.materi = x.materi || ''; s.indikator = x.indikator || ''; s.level = x.level || '';
       s.bobot = x.bobot ?? 1;
       s.opsi_tetap = !!x.opsi_tetap;
       s.stimulus = stimulus.find((t) => t.kodeLama === x.stimulus)?._id || '';
@@ -177,6 +179,7 @@
       if (s.stimulus && kodeStim.has(s.stimulus)) o.stimulus = kodeStim.get(s.stimulus);
       if (s.opsi_tetap) o.opsi_tetap = true;
       if (s.pembahasan.trim()) o.pembahasan = s.pembahasan.trim();
+      for (const k of ['materi', 'indikator', 'level']) if ((s[k] || '').trim()) o[k] = s[k].trim();
       if (diagnostik) o.atribut = s.atribut.filter((a) => kodeAtr.has(a)).map((a) => kodeAtr.get(a));
 
       switch (s.tipe) {
@@ -582,7 +585,14 @@
           }), el('span', null, p)))) : null,
         el('details', { class: 'tambahan', open: !!s.pembahasan || null },
           el('summary', null, 'Pembahasan (opsional)'),
-          masukan(s, 'pembahasan', { baris: 2, 'aria-label': `Pembahasan soal ${i + 1}` })));
+          masukan(s, 'pembahasan', { baris: 2, 'aria-label': `Pembahasan soal ${i + 1}` })),
+        el('details', { class: 'tambahan', open: !!(s.materi || s.indikator) || null },
+          el('summary', null, 'Kisi-kisi (opsional): materi, indikator, level'),
+          el('div', { class: 'grid-3' },
+            kolom('Materi', masukan(s, 'materi', { placeholder: 'mis. Critical literacy' })),
+            kolom('Indikator', masukan(s, 'indikator', { placeholder: 'mis. Menentukan gagasan utama' })),
+            kolom('Level kognitif', masukan(s, 'level', { placeholder: 'mis. C4' }))),
+          el('p', { class: 'petunjuk-kolom', text: 'Dipakai untuk profil kemampuan mahasiswa per materi di tab Profil kemampuan.' })));
     }
 
     function pindah(i, arah) {
